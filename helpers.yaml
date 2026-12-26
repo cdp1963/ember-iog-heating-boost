@@ -1,0 +1,30 @@
+# Optional Home Assistant package. Each boost zone needs its own active helper.
+# Omitting "initial" allows helpers to restore state after a restart.
+input_boolean:
+  iog_ember_boost_enabled:
+    name: Enable cheap-rate heating boost
+    icon: mdi:flash
+  iog_ember_boost_active:
+    name: Heating boost active (internal)
+    icon: mdi:radiator
+  iog_ember_pause_overnight:
+    name: Pause boost 10pm–3am
+    icon: mdi:weather-night
+  iog_ember_skip_away:
+    name: Skip boost when everyone is away
+    icon: mdi:home-export-outline
+input_number:
+  iog_ember_minimum_minutes:
+    name: Minimum cheap minutes to start
+    min: 5
+    max: 180
+    step: 5
+    unit_of_measurement: min
+    mode: slider
+  iog_ember_target:
+    name: Heating boost target
+    min: 12
+    max: 24
+    step: 0.5
+    unit_of_measurement: "°C"
+    mode: slider

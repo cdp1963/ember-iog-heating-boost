@@ -1,0 +1,204 @@
+blueprint:
+  name: Ember heating boost for Intelligent Octopus Go
+  description: >-
+    Temporarily raise an EPH Ember climate zone during confirmed household
+    off-peak electricity. The minimum duration applies only when starting.
+    Restore the normal schedule two minutes before the current cheap window
+    ends, or on loss of cheap eligibility. Select only a trustworthy
+    household off-peak signal; EV dispatch alone is not proof of cheap import.
+    Includes optional overnight and away guards. See README before enabling.
+  domain: automation
+  homeassistant:
+    min_version: 2025.12.0
+  input:
+    thermostat:
+      name: Ember climate zone
+      selector:
+        entity:
+          filter:
+            - domain: climate
+    cheap_signal:
+      name: Household cheap electricity
+      description: Off-Peak Electricity sensor for your own Octopus meter (or verified cheap/free helper).
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+    cheap_end:
+      name: Current cheap window end
+      description: Timestamp sensor returning the confirmed end of the current household cheap period.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: timestamp
+    enabled:
+      name: Enable boost switch
+      selector:
+        entity:
+          domain: input_boolean
+    active:
+      name: Boost active (dedicated internal helper)
+      description: Use a new persistent toggle for each thermostat. Do not share or manually toggle it.
+      selector:
+        entity:
+          domain: input_boolean
+    minimum:
+      name: Minimum minutes to start
+      selector:
+        entity:
+          domain: input_number
+    target:
+      name: Boost target (degrees Celsius)
+      selector:
+        entity:
+          domain: input_number
+    overnight_pause:
+      name: Pause 22:00–03:00
+      selector:
+        entity:
+          domain: input_boolean
+    skip_away:
+      name: Skip when everyone is away
+      selector:
+        entity:
+          domain: input_boolean
+    residents:
+      name: Household presence (optional)
+      description: When selected and skip-away is on, any confirmed away state for everyone suppresses the boost. Unknown presence is not treated as away.
+      default: []
+      selector:
+        entity:
+          filter:
+            - domain: person
+          multiple: true
+    schedule_preset:
+      name: Normal schedule preset
+      description: Exact, case-sensitive preset offered by your Ember climate entity.
+      default: Auto
+      selector:
+        text:
+
+mode: queued
+max: 10
+
+triggers:
+  - trigger: state
+    entity_id: !input cheap_signal
+  - trigger: state
+    entity_id: !input cheap_end
+  - trigger: state
+    entity_id: !input enabled
+  - trigger: state
+    entity_id: !input minimum
+  - trigger: state
+    entity_id: !input target
+  - trigger: state
+    entity_id: !input overnight_pause
+  - trigger: state
+    entity_id: !input skip_away
+  - trigger: time_pattern
+    minutes: "/1"
+  - trigger: homeassistant
+    event: start
+
+actions:
+  - variables:
+      thermostat: !input thermostat
+      cheap_signal: !input cheap_signal
+      cheap_end: !input cheap_end
+      enabled: !input enabled
+      active: !input active
+      minimum: !input minimum
+      target: !input target
+      overnight_pause: !input overnight_pause
+      skip_away: !input skip_away
+      residents: !input residents
+      schedule_preset: !input schedule_preset
+
+      # Evaluate live when queued, not at the original trigger time.
+      owned: "{{ is_state(active, 'on') }}"
+      remaining: "{{ (as_timestamp(states(cheap_end), default=0) - as_timestamp(now())) / 60 }}"
+      target_value: "{{ states(target) | float(default=0) }}"
+      target_valid: >-
+        {{ is_number(states(target)) and 12 <= (target_value | float(0)) <= 24
+           and (state_attr(thermostat, 'min_temp') | float(999)) <= (target_value | float(0))
+           and (target_value | float(0)) <= (state_attr(thermostat, 'max_temp') | float(-999)) }}
+      min_valid: "{{ is_number(states(minimum)) and 0 <= (states(minimum) | float(-1)) <= 720 }}"
+      supports_schedule: "{{ schedule_preset in (state_attr(thermostat, 'preset_modes') or []) }}"
+      away: >-
+        {% set ns = namespace(all_away=residents | count > 0) %}
+        {% for person in residents %}
+          {% if states(person) in ['home', 'unknown', 'unavailable', 'none'] %}
+            {% set ns.all_away = false %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.all_away }}
+      allowed: >-
+        {{ is_state(enabled, 'on') and is_state(cheap_signal, 'on')
+           and states(thermostat) not in ['unknown', 'unavailable', 'off']
+           and supports_schedule and target_valid and min_valid
+           and (remaining | float(0)) > 2
+           and (owned or (remaining | float(0)) >= (states(minimum) | float(720)))
+           and not (is_state(overnight_pause, 'on') and (now().hour >= 22 or now().hour < 3))
+           and not (is_state(skip_away, 'on') and away) }}
+  - choose:
+      - alias: Return to the normal schedule if a boost is owned and no longer allowed
+        conditions:
+          - condition: template
+            value_template: "{{ owned and not allowed }}"
+        sequence:
+          # An explicit HVAC off or disconnected climate is not overridden.
+          # If unavailable, retain the active marker and retry on the next minute.
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ is_state(thermostat, 'off') }}"
+                sequence:
+                  - action: input_boolean.turn_off
+                    target:
+                      entity_id: !input active
+              - conditions:
+                  - condition: template
+                    value_template: "{{ states(thermostat) not in ['unknown','unavailable'] and supports_schedule }}"
+                sequence:
+                  - action: climate.set_preset_mode
+                    target:
+                      entity_id: !input thermostat
+                    data:
+                      preset_mode: !input schedule_preset
+                  - action: input_boolean.turn_off
+                    target:
+                      entity_id: !input active
+      - alias: Start only while the thermostat is in its normal schedule
+        conditions:
+          - condition: template
+            value_template: >-
+              {{ allowed and is_state(active, 'off')
+                 and not owned and state_attr(thermostat, 'preset_mode') == schedule_preset
+                 and state_attr(thermostat, 'temperature') is not none
+                 and (state_attr(thermostat, 'temperature') | float(999)) < (target_value | float(0)) }}
+        sequence:
+          # Mark ownership before the climate command so a failed/late command
+          # cannot leave an untracked boost. Subsequent evaluations recover.
+          - action: input_boolean.turn_on
+            target:
+              entity_id: !input active
+          - action: climate.set_temperature
+            target:
+              entity_id: !input thermostat
+            data:
+              temperature: "{{ target_value }}"
+      - alias: Adjust an existing boost only if its selected target differs
+        conditions:
+          - condition: template
+            value_template: >-
+              {{ allowed and owned and
+                 state_attr(thermostat, 'temperature') is not none and
+                 ((state_attr(thermostat, 'temperature') | float(0)) - (target_value | float(0))) | abs > 0.1 }}
+        sequence:
+          - action: climate.set_temperature
+            target:
+              entity_id: !input thermostat
+            data:
+              temperature: "{{ target_value }}"

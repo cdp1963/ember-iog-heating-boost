@@ -1,0 +1,14 @@
+# For a standard Intelligent Octopus Go off-peak sensor.
+# Replace the placeholder with the actual off-peak binary sensor entity ID.
+# Merge this template definition with any existing template configuration.
+template:
+  - sensor:
+      - name: IOG confirmed cheap window end
+        unique_id: iog_confirmed_cheap_window_end
+        device_class: timestamp
+        availability: >-
+          {{ is_state('binary_sensor.YOUR_HOUSEHOLD_OFF_PEAK', 'on') and
+             as_datetime(state_attr('binary_sensor.YOUR_HOUSEHOLD_OFF_PEAK','current_end'), default=none) is not none }}
+        state: >-
+          {% set end = as_datetime(state_attr('binary_sensor.YOUR_HOUSEHOLD_OFF_PEAK','current_end'), default=none) %}
+          {{ end.isoformat() if end is not none else none }}

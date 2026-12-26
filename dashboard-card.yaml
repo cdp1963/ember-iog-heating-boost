@@ -1,0 +1,32 @@
+# Paste into a Manual card. Replace the two example sensor IDs with your own.
+type: vertical-stack
+cards:
+  - type: markdown
+    content: >-
+      ## ⚡ Cheap-rate heating
+
+      {% set cheap = 'binary_sensor.YOUR_HOUSEHOLD_OFF_PEAK' %}
+      {% set end = 'sensor.YOUR_CHEAP_WINDOW_END' %}
+      {% set ts = as_timestamp(states(end), default=0) %}
+      {% set active = is_state('input_boolean.iog_ember_boost_active','on') %}
+      {% if is_state(cheap,'on') and ts > as_timestamp(now()) %}
+        🟢 **Cheap electricity** until {{ ts | timestamp_custom('%H:%M', true) }}
+      {% elif is_state(cheap,'off') %}
+        🔴 **Standard rate**
+      {% else %}
+        ⚪ **Tariff status or end time unconfirmed**
+      {% endif %}
+
+      {{ '**Boost active**' if active else 'Normal schedule / waiting' }}
+  - type: entities
+    entities:
+      - entity: input_boolean.iog_ember_boost_enabled
+        name: Enable heating boost
+      - entity: input_number.iog_ember_target
+        name: Boost temperature
+      - entity: input_number.iog_ember_minimum_minutes
+        name: Minimum time to START
+      - entity: input_boolean.iog_ember_pause_overnight
+        name: Pause 22:00–03:00
+      - entity: input_boolean.iog_ember_skip_away
+        name: Skip when everyone is away

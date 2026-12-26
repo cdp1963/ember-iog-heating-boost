@@ -1,0 +1,41 @@
+homeassistant:
+  time_zone: Europe/London
+  unit_system: metric
+input_boolean:
+  test_cheap:
+  boost_enabled:
+  boost_active:
+  pause_overnight:
+  skip_away:
+input_number:
+  minimum:
+    min: 0
+    max: 180
+    initial: 35
+  target:
+    min: 12
+    max: 24
+    initial: 18
+template:
+  - binary_sensor:
+      - name: Test cheap
+        state: "{{ is_state('input_boolean.test_cheap', 'on') }}"
+    sensor:
+      - name: Test end
+        device_class: timestamp
+        state: "{{ (now()+timedelta(minutes=40)).isoformat() }}"
+automation:
+  - id: ember_clean_test
+    alias: Test Ember boost
+    use_blueprint:
+      path: ember/ember_iog_boost.yaml
+      input:
+        thermostat: climate.fake_ember
+        cheap_signal: binary_sensor.test_cheap
+        cheap_end: sensor.test_end
+        enabled: input_boolean.boost_enabled
+        active: input_boolean.boost_active
+        minimum: input_number.minimum
+        target: input_number.target
+        overnight_pause: input_boolean.pause_overnight
+        skip_away: input_boolean.skip_away
