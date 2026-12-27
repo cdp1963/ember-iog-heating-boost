@@ -3,8 +3,10 @@ blueprint:
   description: >-
     Temporarily raise an EPH Ember climate zone during confirmed household
     off-peak electricity. The minimum duration applies only when starting.
-    Restore the normal schedule two minutes before the current cheap window
-    ends, or on loss of cheap eligibility. Select only a trustworthy
+    Use Ember's native timed Boost preset, renewing only while cheap electricity
+    remains confirmed. Restore Auto two minutes before a known end or on
+    loss of cheap eligibility. A missing end can be permitted when the
+    household cheap signal is confirmed on. Select only a trustworthy
     household off-peak signal; EV dispatch alone is not proof of cheap import.
     Includes optional overnight and away guards. See README before enabling.
   domain: automation
@@ -26,12 +28,32 @@ blueprint:
             - domain: binary_sensor
     cheap_end:
       name: Current cheap window end
-      description: Timestamp sensor returning the confirmed end of the current household cheap period.
+      description: Timestamp sensor returning the confirmed end of the current household cheap period; the live meter current_end is also consulted.
       selector:
         entity:
           filter:
             - domain: sensor
               device_class: timestamp
+    native_offpeak:
+      name: Native household off-peak sensor (optional fallback)
+      description: >-
+        Leave blank to read current_end from Household cheap electricity.
+        If that signal is a combined helper (e.g. Happy Hours), enter the exact
+        entity ID of the household meter's Off Peak Electricity binary sensor.
+        This is only an end-time fallback, never a separate eligibility signal.
+      default: ""
+      selector:
+        text:
+    allow_unknown_end:
+      name: Allow boost when end time is genuinely unknown
+      description: >-
+        Only when confirmed household cheap electricity is on. The minimum
+        start-duration check cannot be applied without an end time; the boost
+        will stop on loss of confirmed cheap eligibility. Turn this off to
+        require a known end before starting or continuing.
+      default: true
+      selector:
+        boolean:
     enabled:
       name: Enable boost switch
       selector:
@@ -78,6 +100,12 @@ blueprint:
       default: Auto
       selector:
         text:
+    boost_preset:
+      name: Native timed Boost preset
+      description: Exact case-sensitive preset offered by your EPH Ember climate entity.
+      default: boost
+      selector:
+        text:
 
 mode: queued
 max: 10
@@ -85,6 +113,12 @@ max: 10
 triggers:
   - trigger: state
     entity_id: !input cheap_signal
+  - trigger: state
+    entity_id: !input thermostat
+    attribute: preset_mode
+  - trigger: state
+    entity_id: !input thermostat
+    to: null
   - trigger: state
     entity_id: !input cheap_end
   - trigger: state
@@ -107,6 +141,8 @@ actions:
       thermostat: !input thermostat
       cheap_signal: !input cheap_signal
       cheap_end: !input cheap_end
+      native_offpeak: !input native_offpeak
+      allow_unknown_end: !input allow_unknown_end
       enabled: !input enabled
       active: !input active
       minimum: !input minimum
@@ -115,10 +151,20 @@ actions:
       skip_away: !input skip_away
       residents: !input residents
       schedule_preset: !input schedule_preset
+      boost_preset: !input boost_preset
 
       # Evaluate live when queued, not at the original trigger time.
       owned: "{{ is_state(active, 'on') }}"
-      remaining: "{{ (as_timestamp(states(cheap_end), default=0) - as_timestamp(now())) / 60 }}"
+      # A published household meter end is a fallback when the template is
+      # unavailable. Neither timestamp is itself an eligibility signal.
+      meter: "{{ native_offpeak | trim or cheap_signal }}"
+      end_timestamp: >-
+        {% set helper_end = as_timestamp(states(cheap_end), default=0) %}
+        {% set meter_end = as_timestamp(state_attr(meter, 'current_end'), default=0)
+           if is_state(meter, 'on') else 0 %}
+        {{ [helper_end, meter_end] | max }}
+      remaining: "{{ ((end_timestamp | float(0)) - as_timestamp(now())) / 60 }}"
+      known_end: "{{ (end_timestamp | float(0)) > 0 }}"
       target_value: "{{ states(target) | float(default=0) }}"
       target_valid: >-
         {{ is_number(states(target)) and 12 <= (target_value | float(0)) <= 24
@@ -126,6 +172,7 @@ actions:
            and (target_value | float(0)) <= (state_attr(thermostat, 'max_temp') | float(-999)) }}
       min_valid: "{{ is_number(states(minimum)) and 0 <= (states(minimum) | float(-1)) <= 720 }}"
       supports_schedule: "{{ schedule_preset in (state_attr(thermostat, 'preset_modes') or []) }}"
+      supports_boost: "{{ boost_preset != schedule_preset and boost_preset in (state_attr(thermostat, 'preset_modes') or []) }}"
       away: >-
         {% set ns = namespace(all_away=residents | count > 0) %}
         {% for person in residents %}
@@ -136,69 +183,133 @@ actions:
         {{ ns.all_away }}
       allowed: >-
         {{ is_state(enabled, 'on') and is_state(cheap_signal, 'on')
-           and states(thermostat) not in ['unknown', 'unavailable', 'off']
-           and supports_schedule and target_valid and min_valid
-           and (remaining | float(0)) > 2
-           and (owned or (remaining | float(0)) >= (states(minimum) | float(720)))
+           and is_state(thermostat, 'heat')
+           and supports_schedule and supports_boost and target_valid and min_valid
+           and ((known_end and (remaining | float(0)) > 2
+                 and (owned or (remaining | float(0)) >= (states(minimum) | float(720))))
+                or (not known_end and allow_unknown_end
+                    and (owned or (states[active] is not none and states[cheap_signal] is not none
+                      and as_timestamp(states[active].last_changed, default=0)
+                          <= as_timestamp(states[cheap_signal].last_changed, default=0)))))
            and not (is_state(overnight_pause, 'on') and (now().hour >= 22 or now().hour < 3))
            and not (is_state(skip_away, 'on') and away) }}
+
   - choose:
-      - alias: Return to the normal schedule if a boost is owned and no longer allowed
+      - alias: Release an explicit manual mode without overriding it
+        conditions:
+          - condition: template
+            value_template: >-
+              {{ owned and (is_state(thermostat, 'off') or
+                 (states(thermostat) not in ['unknown', 'unavailable'] and
+                  state_attr(thermostat, 'preset_mode') not in [none, schedule_preset, boost_preset])) }}
+        sequence:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: !input active
+          - stop: Explicit manual mode respected
+      - alias: Return to normal schedule when no longer eligible
         conditions:
           - condition: template
             value_template: "{{ owned and not allowed }}"
         sequence:
-          # An explicit HVAC off or disconnected climate is not overridden.
-          # If unavailable, retain the active marker and retry on the next minute.
-          - choose:
-              - conditions:
-                  - condition: template
-                    value_template: "{{ is_state(thermostat, 'off') }}"
-                sequence:
-                  - action: input_boolean.turn_off
-                    target:
-                      entity_id: !input active
-              - conditions:
-                  - condition: template
-                    value_template: "{{ states(thermostat) not in ['unknown','unavailable'] and supports_schedule }}"
-                sequence:
-                  - action: climate.set_preset_mode
-                    target:
-                      entity_id: !input thermostat
-                    data:
-                      preset_mode: !input schedule_preset
-                  - action: input_boolean.turn_off
-                    target:
-                      entity_id: !input active
+          # Keep ownership if the device is unavailable or its schedule cannot
+          # be confirmed, so a later evaluation can try to restore Auto.
+          - condition: template
+            value_template: "{{ is_state(thermostat, 'heat') and supports_schedule }}"
+          - action: climate.set_preset_mode
+            target:
+              entity_id: !input thermostat
+            data:
+              preset_mode: !input schedule_preset
+          - wait_template: "{{ state_attr(thermostat, 'preset_mode') == schedule_preset }}"
+            timeout: "00:00:15"
+            continue_on_timeout: false
+          - action: input_boolean.turn_off
+            target:
+              entity_id: !input active
+          - stop: Normal schedule confirmed
       - alias: Start only while the thermostat is in its normal schedule
         conditions:
           - condition: template
             value_template: >-
-              {{ allowed and is_state(active, 'off')
-                 and not owned and state_attr(thermostat, 'preset_mode') == schedule_preset
+              {{ allowed and is_state(active, 'off') and not owned
+                 and state_attr(thermostat, 'preset_mode') == schedule_preset
                  and state_attr(thermostat, 'temperature') is not none
                  and (state_attr(thermostat, 'temperature') | float(999)) < (target_value | float(0)) }}
         sequence:
-          # Mark ownership before the climate command so a failed/late command
-          # cannot leave an untracked boost. Subsequent evaluations recover.
           - action: input_boolean.turn_on
             target:
               entity_id: !input active
-          - action: climate.set_temperature
-            target:
-              entity_id: !input thermostat
-            data:
-              temperature: "{{ target_value }}"
-      - alias: Adjust an existing boost only if its selected target differs
-        conditions:
-          - condition: template
-            value_template: >-
-              {{ allowed and owned and
-                 state_attr(thermostat, 'temperature') is not none and
-                 ((state_attr(thermostat, 'temperature') | float(0)) - (target_value | float(0))) | abs > 0.1 }}
-        sequence:
-          - action: climate.set_temperature
-            target:
-              entity_id: !input thermostat
-            data:
-              temperature: "{{ target_value }}"
+
+  # Start or renew the native preset only if it is absent or the configured
+  # target differs. An existing working boost is never reset every minute.
+  - condition: template
+    value_template: >-
+      {{ allowed and is_state(active, 'on') and is_state(thermostat, 'heat')
+         and state_attr(thermostat, 'preset_mode') in [schedule_preset, boost_preset]
+         and (state_attr(thermostat, 'preset_mode') != boost_preset
+              or ((state_attr(thermostat, 'temperature') | float(-999)) - (target_value | float(0))) | abs > 0.1) }}
+  - if:
+      - condition: template
+        value_template: "{{ state_attr(thermostat, 'preset_mode') == boost_preset }}"
+    then:
+      - action: climate.set_preset_mode
+        target:
+          entity_id: !input thermostat
+        data:
+          preset_mode: !input schedule_preset
+      - wait_template: >-
+          {{ state_attr(thermostat, 'preset_mode') == schedule_preset or
+             not is_state(cheap_signal, 'on') or not is_state(thermostat, 'heat') }}
+        timeout: "00:00:15"
+        continue_on_timeout: false
+  - condition: template
+    value_template: >-
+      {{ is_state(active, 'on') and is_state(enabled, 'on')
+         and is_state(cheap_signal, 'on') and is_state(thermostat, 'heat')
+         and state_attr(thermostat, 'preset_mode') == schedule_preset }}
+  - action: climate.set_temperature
+    target:
+      entity_id: !input thermostat
+    data:
+      temperature: "{{ target_value }}"
+  - wait_template: >-
+      {{ ((state_attr(thermostat, 'temperature') | float(-999)) - (target_value | float(0))) | abs <= 0.1
+         or not is_state(cheap_signal, 'on') or not is_state(thermostat, 'heat') }}
+    timeout: "00:00:15"
+    continue_on_timeout: false
+
+  # Re-read all eligibility inputs immediately before starting native Boost:
+  # the window or target may have changed while waiting for the controller.
+  - condition: template
+    value_template: >-
+      {% set a = as_timestamp(states(cheap_end), default=0) %}
+      {% set b = as_timestamp(state_attr(meter, 'current_end'), default=0)
+         if is_state(meter, 'on') else 0 %}
+      {% set end = [a,b] | max %}
+      {% set ns = namespace(all_away=residents | count > 0) %}
+      {% for person in residents %}
+        {% if states(person) in ['home','unknown','unavailable','none'] %}
+          {% set ns.all_away = false %}
+        {% endif %}
+      {% endfor %}
+      {{ is_state(active, 'on') and is_state(enabled, 'on') and is_state(cheap_signal, 'on')
+         and is_state(thermostat, 'heat')
+         and state_attr(thermostat, 'preset_mode') == schedule_preset
+         and schedule_preset in (state_attr(thermostat, 'preset_modes') or [])
+         and boost_preset in (state_attr(thermostat, 'preset_modes') or [])
+         and is_number(states(target)) and is_number(states(minimum))
+         and 0 <= (states(minimum) | float(-1)) <= 720
+         and 12 <= (target_value | float(0)) <= 24
+         and (state_attr(thermostat, 'min_temp') | float(999)) <= (target_value | float(0))
+         and (target_value | float(0)) <= (state_attr(thermostat, 'max_temp') | float(-999))
+         and ((states(target) | float(-999)) - (target_value | float(0))) | abs <= 0.1
+         and ((state_attr(thermostat, 'temperature') | float(-999)) - (target_value | float(0))) | abs <= 0.1
+         and ((end > 0 and end - as_timestamp(now()) > 120) or (end == 0 and allow_unknown_end))
+         and not (is_state(overnight_pause, 'on') and (now().hour >= 22 or now().hour < 3))
+         and not (is_state(skip_away, 'on') and ns.all_away) }}
+  - action: climate.set_preset_mode
+    target:
+      entity_id: !input thermostat
+    data:
+      preset_mode: !input boost_preset

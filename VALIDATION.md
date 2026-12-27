@@ -1,22 +1,23 @@
-# Validation for v0.1.0
+# Validation for v0.1.1
 
-Performed in an isolated Home Assistant Core **2025.12.5** environment, Python 3.13, with synthetic tariff states and locally registered mock climate services. No communication with a real thermostat, boiler, Octopus account or car occurred.
+## Field observation informing the change
 
-- Core `hass --script check_config` accepted a configuration that instantiates the blueprint with fake entities and helpers.
-- Actual Home Assistant automation execution passed:
-  1. A 30-minute slot does not start with a 35-minute minimum.
-  2. A 40-minute slot starts.
-  3. The active boost continues with 30 minutes left.
-  4. The active boost continues with 3 minutes left.
-  5. Auto is restored at the two-minute cutoff.
-  6. It does not restart below the selected minimum.
-  7. Early loss of cheap eligibility restores Auto.
-  8. Unknown end time restores Auto.
-  9. Disabling the boost restores Auto.
-  10. A manually switched-off thermostat stays off.
-- Offline YAML/input structure checks and 14 decision-boundary/guard cases passed.
-- HTTP/frontend components could not start in the isolated runner because its network-interface access was restricted. The automation engine and input helpers ran successfully. The visual dashboard has not been rendered in a separate live HA UI.
-- These results do not certify tariff data, physical controller response, or electrical safety. See the README for supervised testing and rollback before enabling.
+On 27 December 2026, the previous temporary setpoint in Auto repeatedly reverted. A native timed Boost held its target; the first one-hour renewal occurred at 15:06, the normal schedule was restored at 15:58, and the cheap-rate window ended at 16:00. These observations were on one installation of Home Assistant and the EPH Ember integration, not an independent deployment of this portable blueprint. No identifying household data or private configuration is included.
+
+## Portable release tests
+
+Executed in isolated Home Assistant Core **2025.12.5**, Python 3.13, with synthetic tariff states and registered mock climate services. No communication with a thermostat, boiler, Octopus account or car occurred.
+
+- `hass --script check_config` passed with the fixture instantiating the revised blueprint.
+- Offline YAML/input structure checks and 19 timing/guard decision cases passed.
+- Actual automation-engine tests passed 23 scenarios across the default and strict configurations:
+  - Known short versus long windows; native Boost at the target; no repeated command below starting minimum; simulated native expiry/renewal; three minutes remaining; two-minute cutoff; no below-minimum restart.
+  - Unexpected tariff loss; native meter fallback respects minimum, starts and cuts off; disappearance of the end after cutoff does not restart the same unknown-end window.
+  - Confirmed cheap electricity with a genuinely unknown end starts; loss of eligibility restores Auto; expired known end is not treated as unknown.
+  - Disabling the boost restores Auto; changing the target re-enters native Boost; manual Off stays Off; manual preset is not hijacked; loss of cheap eligibility during the target command prevents starting native Boost.
+  - Strict unknown-end option blocks a new unknown window; separate native meter supplies fallback for a combined cheap signal; strict mode restores Auto on loss of known end.
+
+The HTTP/frontend components of the isolated environment could not start because its network-interface access was restricted. The automation engine and input helper services ran successfully. The example dashboard YAML parses; it has not been rendered in an independent live HA UI. The tests do not establish actual billing eligibility, audible/physical controller behaviour or electrical safety. Simulated expiry changes the reported preset; it does not wait a real hour. Test your own installation under supervision.
 
 ## Reproduce
 
@@ -25,8 +26,9 @@ In a Python 3.13 virtual environment with `homeassistant==2025.12.5` and its dep
 ```sh
 python -m unittest test_preview -v
 python run_core_scenarios.py
+python run_core_scenarios.py --strict
 ```
 
-The latter uses a freshly created temporary HA configuration and mocks climate service calls instead of connecting to any physical devices. It should never be pointed at an existing installation.
+These scripts create temporary HA configurations and mock climate service calls. Never point them at an existing installation.
 
-For an independent configuration check, copy the fixture to a new test directory as `configuration.yaml`, put the blueprint in `blueprints/automation/ember/ember_iog_boost.yaml`, and run `hass -c <that-new-directory> --script check_config`.
+For an independent configuration check, copy the fixture to a new test directory as `configuration.yaml`, put the blueprint in `blueprints/automation/ember/ember_iog_boost.yaml`, then run `hass -c <that-new-directory> --script check_config`. The v0.1.0 test evidence remains in the repository's v0.1.0 tag.

@@ -11,9 +11,10 @@ class Loader(yaml.SafeLoader):
 Loader.add_constructor("!input", lambda loader, node: ("INPUT", loader.construct_scalar(node)))
 
 def eligible(minutes, active, cheap=True, enabled=True, available=True,
-             valid_target=True, valid_minimum=True, pause=False, away=False, minimum=35):
+             valid_target=True, valid_minimum=True, pause=False, away=False, minimum=35, allow_unknown=True, preset_supported=True, new_window=True):
     return (enabled and cheap and available and valid_target and valid_minimum
-            and minutes > 2 and (active or minutes >= minimum)
+            and preset_supported
+            and ((minutes is None and allow_unknown and (active or new_window)) or (minutes is not None and minutes > 2 and (active or minutes >= minimum)))
             and not pause and not away)
 
 class Preview(unittest.TestCase):
@@ -44,7 +45,12 @@ class Preview(unittest.TestCase):
             ("continue three minutes", True, dict(minutes=3, active=True)),
             ("cutoff", False, dict(minutes=2, active=True)),
             ("unexpected end", False, dict(minutes=30, active=True, cheap=False)),
-            ("unknown end", False, dict(minutes=-100, active=True)),
+            ("expired end", False, dict(minutes=-100, active=True)),
+            ("unknown end allowed", True, dict(minutes=None, active=False)),
+            ("unknown after cutoff", False, dict(minutes=None, active=False, new_window=False)),
+            ("unknown end denied", False, dict(minutes=None, active=True, allow_unknown=False)),
+            ("unknown end but tariff lost", False, dict(minutes=None, active=True, cheap=False)),
+            ("native preset unsupported", False, dict(minutes=60, active=False, preset_supported=False)),
             ("disabled", False, dict(minutes=60, active=True, enabled=False)),
             ("unavailable", False, dict(minutes=60, active=True, available=False)),
             ("overnight", False, dict(minutes=60, active=True, pause=True)),

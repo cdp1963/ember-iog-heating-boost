@@ -1,4 +1,5 @@
 # Paste into a Manual card. Replace the two example sensor IDs with your own.
+# If using a combined helper, optionally set meter to your native off-peak entity ID.
 type: vertical-stack
 cards:
   - type: markdown
@@ -7,10 +8,17 @@ cards:
 
       {% set cheap = 'binary_sensor.YOUR_HOUSEHOLD_OFF_PEAK' %}
       {% set end = 'sensor.YOUR_CHEAP_WINDOW_END' %}
-      {% set ts = as_timestamp(states(end), default=0) %}
+      {% set meter = cheap %}
+      {% set a = as_timestamp(states(end), default=0) %}
+      {% set b = as_timestamp(state_attr(meter,'current_end'), default=0) if is_state(meter,'on') else 0 %}
+      {% set ts = [a,b] | max %}
       {% set active = is_state('input_boolean.iog_ember_boost_active','on') %}
       {% if is_state(cheap,'on') and ts > as_timestamp(now()) %}
         🟢 **Cheap electricity** until {{ ts | timestamp_custom('%H:%M', true) }}
+      {% elif is_state(cheap,'on') and ts == 0 %}
+        🟡 **Cheap electricity reported · end unknown**
+      {% elif is_state(cheap,'on') %}
+        ⚪ **Reported cheap window has expired · awaiting update**
       {% elif is_state(cheap,'off') %}
         🔴 **Standard rate**
       {% else %}
