@@ -1,0 +1,25 @@
+# Official Marketplace checks, no ignored checks or write permissions.
+name: Marketplace validation
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * *"
+permissions:
+  contents: read
+jobs:
+  marketplace:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Marketplace metadata and requirements
+        uses: hacs/action@main
+        with:
+          category: integration
+          comment: false
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Home Assistant integration files
+        uses: home-assistant/actions/hassfest@master

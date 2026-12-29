@@ -1,53 +1,75 @@
-# Ember heating boost for Intelligent Octopus Go
+# Ember IOG Heating Boost
 
-**v0.1.1 (early release): native Ember Boost, automatic renewal and improved cheap-window end handling. Based on behaviour verified on one live installation; the portable blueprint has separately passed isolated Home Assistant Core automation tests with mocked services. Independent field testing is still welcome.**
+<img src="custom_components/ember_iog_boost/brand/icon.png" width="88" alt="Ember IOG Heating Boost icon">
 
-Designed primarily for homes with **electric space heating** controlled by EPH Ember and Intelligent Octopus Go. Use otherwise-cheap electricity to temporarily raise an Ember zone during an eligible household import window. This will not make gas or oil fuel cheaper. The automation is deliberately based on the **household off-peak sensor**, not the car charging state. It restores the thermostat's native Auto schedule rather than directly switching a boiler or bypassing its safety controls.
+**Free, open-source electric heating boost for EPH Ember and Intelligent Octopus Go.**
+
+Independent community project. Not affiliated with or endorsed by EPH Controls, Ember or Octopus Energy.
+
+> **Beta v0.2.0b2 — early tester release.** Select the beta version in Marketplace (include pre-releases if necessary). The installer and catalogue validation are still being verified. Please do not replace a working automation until you can supervise the first test.
+
+## Install in Home Assistant
+
+First install and configure both upstream integrations listed under [What you need](#what-you-need).
+
+[![Install with Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=cdp1963&repository=ember-iog-heating-boost&category=integration)
+
+1. Press **Install with Home Assistant Marketplace**. Connect GitHub if prompted, select the beta version, and add/install this integration. Marketplace is built into Home Assistant 2026.11 and later; an older system may use its previous custom integration manager.
+2. Open **Settings → Devices & services → Add integration → Ember IOG Heating Boost** (or use the setup link below).
+3. Choose your Ember thermostat and your actual household Octopus off-peak sensor. Set the boost temperature and minimum cheap minutes. Confirm the meter selection.
+4. Review the device controls. The integration starts **disabled**. With the thermostat in its normal Auto schedule, supervise one cheap window before relying on it. Turn on **Enable heating boost** when ready.
+
+[![Set up integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ember_iog_boost)
+
+No YAML. No six manually-created helpers. No API keys beyond those already configured in your existing integrations.
 
 ## What it does
 
-- With a known end time, starts only when there are at least the selected minimum cheap minutes remaining (35 minutes recommended).
-- Sets the chosen temperature and waits for the controller to report it before selecting Ember's **native timed Boost** preset. It no longer relies on a temporary Auto setpoint, which Ember can discard.
-- Leaves a working native boost alone. If the native timed boost expires while the household cheap signal is still on, it renews it; the initial minimum no longer applies to an owned boost.
-- Returns to Auto two minutes before the end of the contiguous cheap period (minute-resolution) or when cheap eligibility is lost, including an unexpectedly shortened dispatch. It does not independently prove when the provider changes billing.
-- Uses the published meter `current_end` as a fallback if the calculated end helper is missing. For an actual unknown end, the default **Allow boost when end time is genuinely unknown** option permits starting/continuing only while confirmed household cheap electricity is on. In that case the minimum start duration and two-minute advance warning cannot be calculated. A known expired end is not unknown. It will not restart an unknown-end window that it already released; it needs a new cheap signal or a sufficiently long known period. Disable this option for strict known-end operation.
-- The enable switch, overnight/away guards, target range (12–24 °C plus the device limits), and explicit manual Off remain in force. It will not start by lowering an already higher scheduled setpoint.
-- Uses only a trustworthy household cheap signal. It can account for booked Happy Hours using a separately verified combined household cheap/free helper and its dynamically merged end timestamp.
-- If Ember cannot be reached when a boost needs ending, ownership remains marked and the automation attempts to restore Auto when the climate entity is available again. Native Boost is time-limited by the thermostat, but verify the physical controller if Home Assistant or the controller is offline.
+- Starts native one-hour Ember Boost when confirmed household electricity is cheap and sufficient time remains (35 minutes by default).
+- Continues through the remaining cheap time even when that is less than 35 minutes, renewing the native timed Boost only if needed.
+- Requests return to Auto two minutes before the known end, or immediately when cheap eligibility ends unexpectedly. Checks that the scheduled temperature really returns **before** clearing ownership.
+- Optional overnight pause, away guard, and a deliberate opt-in for genuinely unknown end times. When sources disagree, uses the earlier confirmed end; it remembers a previously reported end if the source disappears while cheap.
+- Each thermostat has its own enable switch, target, minimum, pause settings, visible boost ownership, control status and current known cheap end.
 
-## Requirements
+## What you need
 
-- Home Assistant 2025.12 or later (Core 2025.12.5 configuration and automation execution validated; check your installed version).
-- EPH Ember integration with a Celsius climate entity, HVAC heat mode, a working native schedule preset (usually `Auto`), and a native timed Boost preset (usually `boost` in the EPH Ember integration). Verify both exact case-sensitive values and their behaviour in Developer Tools → States (`preset_modes`). The integration must allow a target to be confirmed while in Auto and then applied to native Boost. Unsupported/manual presets are not forced into Boost.
-- [Home Assistant Octopus Energy integration](https://github.com/BottlecapDave/HomeAssistant-OctopusEnergy) with a functioning **Off Peak Electricity** binary sensor for the relevant electricity meter and preferably a valid `current_end` attribute. On Intelligent Go, check the integration's [account and dispatch configuration](https://bottlecapdave.github.io/HomeAssistant-OctopusEnergy/setup/account/) and actual tariff terms. An EV charging dispatch does not always qualify household consumption; do not treat planned slots, or any EV charging current, as proof of a reduced home rate. Data can lag or be withdrawn and the provider can change billing eligibility.
-- A dedicated active-state toggle/helper plus user settings, described below.
+- Home Assistant Core 2025.12 or later; the new Marketplace interface requires a newer Home Assistant version. The candidate passed isolated tests on Core 2025.12.5 and 2026.12.0, including current Marketplace manifest validators. Actual Marketplace installation is still being verified.
+- **[EPH Controls Ember by UtzR (MQTT branch)](https://github.com/UtzR/ephember/blob/mqtt/README.md)** (v3.10 on the maintainer’s existing setup). Install and configure this custom integration first, following its own documentation. It replaces Home Assistant’s built-in EPH Controls integration; the built-in integration alone is not confirmed compatible. It must expose an existing climate entity in Celsius, HVAC Heat, native schedule (usually `Auto`) and native timed Boost (usually `boost`). It must provide the weekly `schedule` attribute, including each day's time/temperature pairs. Use the exact offered preset names. An unsupported zone will not be forced to heat.
+- **[Octopus Energy integration by BottlecapDave](https://github.com/BottlecapDave/HomeAssistant-OctopusEnergy)** with the functioning **Off Peak Electricity** binary sensor of your electricity meter. Make sure it correctly represents your household's eligible import tariff and that its `current_end` is accurate. A future EV dispatch or a charging car alone **does not prove cheap household electricity**.
+- Electric space heating. This does not make gas or oil cheaper.
 
-## Install (review and test before relying on it)
+Our project works alongside these two integrations; it does not replace them or connect directly to Ember or Octopus. Thanks to their maintainers.
 
-1. Back up Home Assistant. Open Developer Tools → States. Confirm the climate exposes both native schedule and native timed Boost, Celsius temperatures and min/max attributes, and that your household off-peak binary sensor has a valid `current_end` during an actual cheap slot. Never use stale or unconfirmed data as a cheap signal.
-2. Create four Toggle helpers and two Number helpers (Settings → Devices & services → Helpers), using the IDs and recommended ranges in [helpers.yaml](helpers.yaml), or install the example as your own Home Assistant YAML package. Set the minimum to 35 and target to a comfortable value. Leave Enable boost off and its dedicated active marker off initially. The number helpers restore your settings after a restart; set the initial values in the UI before enabling.
-3. Create a timestamp template sensor from [cheap-end-template.yaml](cheap-end-template.yaml); substitute your meter's actual entity ID. Test its availability and timestamp format while on peak and off peak. It should be unavailable outside a cheap window. Do not hardcode dispatch times.
-4. Copy `ember_iog_boost.yaml` to your Home Assistant automation blueprint directory, or import it using [the blueprint on GitHub](https://github.com/cdp1963/ember-iog-heating-boost/blob/main/ember_iog_boost.yaml) (Settings → Automations & scenes → Blueprints → Import Blueprint). Read [HA blueprint import instructions](https://www.home-assistant.io/docs/automation/using_blueprints/).
-5. Create one automation from the blueprint. Select your thermostat, tariff signal, end sensor, all six helpers, optionally the people whose presence determines whether you are away, the normal preset and native Boost preset. When using a combined helper, optionally enter the raw native household meter Off Peak Electricity sensor ID as the fallback. Leave it blank for a direct meter signal. Choose whether unknown ends should be allowed. For multiple heating zones, use separate active and settings helpers and automation instances.
-6. Optionally paste [the example dashboard card](dashboard-card.yaml) into a manual card. Replace the two placeholder sensor IDs; for a combined eligibility helper, also set the native meter ID in the card if desired. The card does not expose the internal active marker as a switch.
-7. Test with a supervised cheap window, a conservative target and the enable switch. Inspect Automation Traces and the actual thermostat response. Verify that the actual native Boost preset is selected at the intended target, that a manually observed native expiry renews only when still eligible, that turning off the boost restores Auto, that the approximately two-minute cutoff works, and that early tariff withdrawal ends the boost. Never rely solely on a simulation to verify physical heating. Do not fake live tariff entities or operate real heating to test outside a suitable window. If the integration cannot confirm the zone has restored the schedule, manually check the physical controller.
+## Device controls
 
-## Happy Hours and adjacent slots
+| Control | What it does |
+|---|---|
+| Enable heating boost | Enables automatic boost; turn off to return to the programme. |
+| Boost temperature | Choose a conservative Celsius target, within the thermostat's permitted limits. |
+| Minimum cheap minutes | Minimum duration to start a boost, not a stop threshold. |
+| Overnight pause | No boost between 22:00 and 03:00 while on. |
+| Skip when away | Uses explicitly selected household residents. Unknown presence does not count as away. |
+| Allow unknown end | Off initially; when deliberately enabled, a fresh confirmed cheap period can boost without a known end. No advance cutoff can be calculated then. |
+| Boost ownership / handback pending | Read-only. On while controlling the zone or awaiting restoration. |
+| Control status | Explains why the integration is waiting, boosting, or restoring. |
+| Current cheap period end | Known end of the currently confirmed cheap window, if any. |
 
-The integration's normal off-peak signal is separate from Octoplus free electricity sessions. If you already have reliable combined household cheap/free eligibility, select those helpers instead. The end sensor must be the end of the confirmed **contiguous** cheap/free window (including adjacent or overlapping confirmed slots), not the end of the next scheduled EV dispatch. If no end is verifiable, the helper must be unavailable. The native meter fallback is only consulted for end time when its own off-peak state is on; it never overrides the selected combined eligibility signal. The latest of valid combined and live meter timestamps is used, so the combined helper must not retain a stale future end. The optional separate fallback is reevaluated at least once per minute; the selected eligibility signal is watched directly. The example deliberately does not assume that every booking or offer is free, and does not opt anyone into promotions.
+You can add the device's entities directly to any dashboard using Home Assistant's built-in entity cards. Reconfigure the selected tariff/source options via the integration menu while disabled and after confirming normal Auto. Add another integration entry for a separate heating zone. Duplicate entries controlling the same zone are rejected.
 
-## Upgrading from v0.1.0
+### Happy Hours and other confirmed free periods
 
-1. With the existing automation still enabled, switch **Enable heating boost** off while Home Assistant and Ember are reachable. Confirm that the previous automation has restored normal Auto and that its internal active marker is off. If not, restore the physical controller using its normal controls before continuing.
-2. Back up your existing blueprint and automation. Re-import the revised blueprint from the same GitHub URL (or replace the YAML at the existing blueprint path). Let Home Assistant reload its automations, then open your instance and check the inputs.
-3. Existing entity selections and helpers are unchanged. Three optional inputs have been added: native meter fallback (blank means the selected cheap signal), native Boost preset (default `boost`), and unknown-end policy (default enabled). Explicitly review the new unknown-end policy: v0.1.0 stopped when the end was unavailable, while v0.1.1 permits operation on a confirmed cheap signal. Disable this option to retain strict behaviour.
-4. Confirm the correct preset names and that no other automation is changing the Ember setpoint or preset simultaneously. Test under supervision before enabling regular operation. Do not run both versions against the same zone.
-5. For a manual temperature/preset override, disable the boost first, confirm Auto is restored and ownership cleared, then make the manual adjustment. Explicit HVAC Off and non-Boost/non-Auto manual presets take precedence.
+For ordinary Intelligent Go, select the meter only; additional fields are optional. If you already maintain a reliable combined cheap/free sensor, select the actual raw household meter **and** the combined signal. Add a separately confirmed *active* free-session sensor if applicable. It must not be an upcoming booking. An optional timestamp sensor can supply the current confirmed end. Both the combined and independent confirmations must permit the boost. The earlier of any competing ends is used so an old helper cannot extend a raw-meter cutoff.
 
-## Rollback and limitations
+## Migration and safety
 
-Turn off Enable boost and confirm the automation has returned Ember to Auto and cleared its active marker. Then disable or remove the automation and helpers. If HA or Ember is offline, use the thermostat's local controls to verify or restore its normal schedule. The automation is not a hardware safety controller; existing boiler/thermostat protection remains essential. Any reliance on smart tariff status depends on the upstream API and integration reporting correctly. If the data is valid-looking but stale, HA cannot guarantee that the tariff is still cheap.
+If you already use this project's blueprint, turn off its enable helper, wait for the physical Ember controller to report Auto and the programmed temperature, and disable its automation. Do not run the blueprint and integration together against the same thermostat. Back up Home Assistant. Install the new integration disabled, configure it, then test a supervised cheap period. The original files remain available for rollback in [Legacy blueprint instructions](docs/BLUEPRINT.md).
 
-The portable blueprint was instantiated in a separate Home Assistant Core 2025.12.5 environment, passed Core configuration validation and executed the revised control scenarios against mocked climate services. The HTTP/UI portions of the isolated installation were unavailable under the test environment's network restrictions. The native one-hour renewal and cutoff behaviour were observed on the maintainer’s live installation on 27 December 2026; this is not a claim that the portable release was deployed there, or that other accounts/controllers have been tested. See [VALIDATION.md](VALIDATION.md). No appliance, tariff, EV or real thermostat is controlled by downloading these files. When HA is offline it cannot react to a tariff change; native boost can continue until its own timeout. A reported target/preset is not proof that a boiler is physically heating. The minute timer plus upstream/API delay can affect the cutoff.
+If you want to manually change the target, turn off the enable switch and let handback complete first. Explicit manual Off and unrelated presets are respected and the integration does not take over another manually started Boost. Auto/native Boost expiration cannot always be distinguished from a manual cancellation, so use the enable switch for manual control.
 
-Unofficial community project, not affiliated with Octopus Energy, EPH or Home Assistant. No credentials or household-specific IDs are included. Licensed under the [MIT licence](LICENSE).
+If handback is not confirmed, the ownership marker stays on and the status tells you to check the thermostat. The integration retries while it is running. If Home Assistant, Ember or Octopus is offline, it cannot guarantee tariff status or thermostat response; check the physical controls. Native Ember Boost is time-limited by the controller. Never remove or update the integration until you have disabled it and verified normal Auto and the scheduled target; forced removal cannot guarantee further recovery. This is not a boiler safety controller and does not override hardware protection.
+
+## Open source
+
+The integration is unofficial and is not affiliated with EPH, Octopus Energy or Home Assistant. Licensed under MIT, free for everyone. No telemetry, household details, or additional cloud account. Native integrations may still use their own cloud APIs.
+
+See [validation and release checklist](docs/MARKETPLACE_VALIDATION.md), [technical design](DESIGN.md), [legacy blueprint](docs/BLUEPRINT.md), and [changelog](CHANGELOG.md). Report bugs on [GitHub Issues](https://github.com/cdp1963/ember-iog-heating-boost/issues) without posting credentials or personal entity IDs.

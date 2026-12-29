@@ -1,3 +1,22 @@
+# Validation for v0.1.2 release candidate — 29 December 2026
+
+## Live field observation (maintainer installation; not the portable candidate)
+- The 28 December overnight pause sent Auto at 22:00. A delayed acknowledgement caused the first confirmation to time out; the 22:02 retry confirmed Auto at the scheduled temperature before releasing ownership.
+- The 29 December tariff cutoff sent Auto at 05:28. The first 20-second confirmation timed out; the tariff-end event at 05:30 reran the handback, both waits completed, and ownership cleared at 05:30:06. The boiler was already idle from 05:04. The observation validates recovery at the tariff end, not guaranteed two-minute advance confirmation or the portable candidate's independent deployments.
+- The physical schedule schema (weekday names, `p1..p6` times and `t1..t6` targets) was verified read-only. No personal schedule data, account identifiers or credentials are included in the package.
+
+## Portable candidate tests
+In an isolated HA Core 2025.12.5 environment, Python 3.13.18:
+- `hass --script check_config` returned success.
+- Offline input/YAML structure and the 19 existing decision/guard cases passed.
+- The real Home Assistant automation engine passed the original default/strict scenario suite plus new tests for restoration of a changed scheduled target when Auto preserves a stale boosted setpoint, a cutoff while waiting for Auto preventing a subsequent target write, delayed Auto acknowledgement retaining and subsequently releasing ownership, loss of raw tariff confirmation, stale combined helper, and independently confirmed free-session start/end. 30 printed scenario pass labels across final default and strict runs (excluding the overall pass banner).
+- The simulated climate service and mock tariff states were not connected to a thermostat, vehicle, boiler or Octopus. The Home Assistant HTTP/frontend and dependent integrations logged setup errors in the restricted isolated environment; the automation engine and helpers ran and passed. The import badge and guided setup have not been clicked on a separate live install. The integration Marketplace edition is a separate project, not included here.
+- The 2-minute lead-time is a request; native thermostat acknowledgement can take longer. The ownership marker remains on until the confirmations complete or a deliberate manual mode is selected. Actual billing depends on the tariff source and its freshness.
+
+Reproduce with the commands below (same Python/Core version) using the v0.1.2 files. Preserve old version tags for rollback.
+
+---
+
 # Validation for v0.1.1
 
 ## Field observation informing the change

@@ -1,0 +1,7 @@
+# Never publish test caches, local HA storage, secrets, or virtual environments.
+__pycache__/
+*.py[cod]
+.venv/
+.storage/
+secrets.yaml
+*.log

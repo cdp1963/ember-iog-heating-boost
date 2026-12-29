@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="An original ember-orange octopus with an electric spark">
+  <defs>
+    <linearGradient id="ember" x1="0" x2="0.7" y1="0" y2="1">
+      <stop offset="0" stop-color="#FFD077"/>
+      <stop offset="0.55" stop-color="#FF9A45"/>
+      <stop offset="1" stop-color="#E65D30"/>
+    </linearGradient>
+  </defs>
+  <!-- A generic original octopus mark, not a reproduction of either supplier's logo. -->
+  <rect width="512" height="512" rx="110" fill="#192938"/>
+  <g stroke="url(#ember)" stroke-width="31" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Four pairs of curling tentacles; large rounded ends stay legible at icon size. -->
+    <path d="M168 253 C132 243 113 221 88 236 C65 251 70 288 93 294 C110 299 123 289 125 275"/>
+    <path d="M161 283 C127 300 82 299 75 337 C68 366 98 386 121 368"/>
+    <path d="M188 307 C163 337 130 349 141 385 C151 414 185 420 201 397"/>
+    <path d="M224 317 C205 359 206 411 234 432 C253 446 274 433 278 414"/>
+    <path d="M288 317 C308 356 310 410 282 432"/>
+    <path d="M324 307 C349 337 382 349 371 385 C361 414 327 420 311 397"/>
+    <path d="M351 283 C385 300 430 299 437 337 C444 366 414 386 391 368"/>
+    <path d="M344 253 C380 243 399 221 424 236 C447 251 442 288 419 294 C402 299 389 289 387 275"/>
+  </g>
+  <path d="M256 64 C178 64 125 122 125 194 C125 256 175 320 256 324 C337 320 387 256 387 194 C387 122 334 64 256 64 Z" fill="url(#ember)"/>
+  <!-- The electric spark doubles as a small flame, in warm ivory. -->
+  <path d="M265 109 L207 207 H255 L239 269 L311 163 H263 L281 109 Z" fill="#FFF1CF"/>
+  <circle cx="174" cy="213" r="10" fill="#192938"/>
+  <circle cx="338" cy="213" r="10" fill="#192938"/>
+</svg>
