@@ -1,0 +1,117 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Ember IOG Heating Boost",
+        "description": "Choose your existing Ember zone and your actual household off-peak electricity sensor. Use the optional advanced step for free periods, presence and alternate preset names. Starts disabled for review.",
+        "data": {
+          "thermostat": "Ember thermostat",
+          "meter": "Actual household off-peak sensor",
+          "target": "Boost temperature (\u00b0C)",
+          "minimum": "Minimum cheap minutes to start",
+          "confirmed_meter": "I confirm this is my household off-peak meter, not a planned dispatch or EV charging sensor",
+          "advanced": "Configure optional free periods, presence or preset names"
+        }
+      },
+      "reconfigure": {
+        "title": "Change Ember boost configuration",
+        "description": "Choose your existing Ember zone and your actual household off-peak electricity sensor. Use the optional advanced step for free periods, presence and alternate preset names. Starts disabled for review.",
+        "data": {
+          "thermostat": "Ember thermostat",
+          "meter": "Actual household off-peak sensor",
+          "target": "Boost temperature (\u00b0C)",
+          "minimum": "Minimum cheap minutes to start",
+          "confirmed_meter": "I confirm this is my household off-peak meter, not a planned dispatch or EV charging sensor",
+          "advanced": "Configure optional free periods, presence or preset names"
+        }
+      },
+      "advanced": {
+        "title": "Optional advanced settings",
+        "description": "Leave extra sensors blank unless they reliably confirm the current combined tariff or an independently active free period. Never select a planned EV dispatch as a cheap signal.",
+        "data": {
+          "combined": "Combined cheap/free confirmation (optional)",
+          "free": "Independent active free electricity (optional)",
+          "end": "Confirmed cheap window end (optional)",
+          "residents": "Residents (optional)",
+          "auto": "Exact schedule preset",
+          "boost": "Exact native timed Boost preset",
+          "allow_unknown": "Allow boost with unknown end",
+          "overnight": "Pause 22:00\u201303:00",
+          "away": "Skip when all selected residents away"
+        }
+      }
+    },
+    "error": {
+      "missing_entity": "Entity is not available.",
+      "unsupported": "This zone must expose Celsius, both exact presets, valid device limits and the EPH weekly schedule.",
+      "independent_free": "Select a separate confirmed free-session sensor and distinct combined sensor.",
+      "confirm_meter": "Confirm the actual household tariff sensor.",
+      "select_residents": "Select one or more people to use the away guard.",
+      "different_zone": "Add a separate integration entry for another thermostat."
+    },
+    "abort": {
+      "already_configured": "This thermostat is already configured.",
+      "disable_first": "Turn off Enable heating boost and wait for confirmed handback before reconfiguring.",
+      "reconfigure_successful": "Configuration updated. Review and re-enable when ready."
+    }
+  },
+  "entity": {
+    "switch": {
+      "enabled": {
+        "name": "Enable heating boost"
+      },
+      "overnight": {
+        "name": "Overnight pause"
+      },
+      "away": {
+        "name": "Skip when away"
+      },
+      "allow_unknown": {
+        "name": "Allow unknown end"
+      }
+    },
+    "number": {
+      "target": {
+        "name": "Boost temperature"
+      },
+      "minimum": {
+        "name": "Minimum cheap minutes"
+      }
+    },
+    "binary_sensor": {
+      "owned": {
+        "name": "Boost ownership / handback pending"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Control status",
+        "state": {
+          "initializing": "Initializing",
+          "disabled": "Disabled",
+          "not_cheap": "Electricity is not confirmed cheap",
+          "manual_or_completed_window": "Waiting for a new cheap period",
+          "paused_or_away": "Paused or away",
+          "thermostat_unavailable_or_unsupported": "Thermostat unavailable or unsupported mode",
+          "invalid_schedule_or_settings": "Check schedule or settings",
+          "unknown_end": "Waiting for confirmed end time",
+          "cutoff": "At cheap-period cutoff",
+          "short_window": "Too little time to start",
+          "manual_control": "Manual thermostat control",
+          "normal_schedule_or_manual_target": "Normal schedule or manual target",
+          "starting_or_renewing": "Starting or renewing native Boost",
+          "boost_active": "Native Boost active",
+          "awaiting_confirmation": "Waiting for thermostat confirmation",
+          "restoring_schedule": "Restoring normal schedule",
+          "restore_pending_check_thermostat": "Handback not confirmed; check thermostat",
+          "schedule_restored": "Normal schedule confirmed",
+          "command_error_check_thermostat": "Command failed; check thermostat",
+          "schedule_already_warmer": "Normal schedule is already as warm"
+        }
+      },
+      "end": {
+        "name": "Current cheap period end"
+      }
+    }
+  }
+}
