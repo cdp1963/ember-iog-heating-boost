@@ -8,6 +8,8 @@
 
 ## Install in Home Assistant
 
+First install and configure both upstream integrations listed under [What you need](#what-you-need).
+
 [![Install with Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=cdp1963&repository=ember-iog-heating-boost&category=integration)
 
 1. Press **Install with Home Assistant Marketplace**. Connect GitHub if prompted, select the beta version, and add/install this integration. Marketplace is built into Home Assistant 2026.11 and later; an older system may use its previous custom integration manager.
@@ -30,9 +32,11 @@ No YAML. No six manually-created helpers. No API keys beyond those already confi
 ## What you need
 
 - Home Assistant Core 2025.12 or later; the new Marketplace interface requires a newer Home Assistant version. The candidate passed isolated tests on Core 2025.12.5 and 2026.12.0, including current Marketplace manifest validators. Actual Marketplace installation is still being verified.
-- EPH Ember integration, with an existing climate entity in Celsius, HVAC Heat, native schedule (usually `Auto`) and native timed Boost (usually `boost`). It must provide the weekly `schedule` attribute, including each day's time/temperature pairs. Use the exact offered preset names. An unsupported zone will not be forced to heat.
-- [Octopus Energy integration](https://github.com/BottlecapDave/HomeAssistant-OctopusEnergy) with the functioning **Off Peak Electricity** binary sensor of your electricity meter. Make sure it correctly represents your household's eligible import tariff and that its `current_end` is accurate. A future EV dispatch or a charging car alone **does not prove cheap household electricity**.
+- **[EPH Controls Ember by UtzR (MQTT branch)](https://github.com/UtzR/ephember/blob/mqtt/README.md)** (v3.10 on the maintainer’s existing setup). Install and configure this custom integration first, following its own documentation. It replaces Home Assistant’s built-in EPH Controls integration; the built-in integration alone is not confirmed compatible. It must expose an existing climate entity in Celsius, HVAC Heat, native schedule (usually `Auto`) and native timed Boost (usually `boost`). It must provide the weekly `schedule` attribute, including each day's time/temperature pairs. Use the exact offered preset names. An unsupported zone will not be forced to heat.
+- **[Octopus Energy integration by BottlecapDave](https://github.com/BottlecapDave/HomeAssistant-OctopusEnergy)** with the functioning **Off Peak Electricity** binary sensor of your electricity meter. Make sure it correctly represents your household's eligible import tariff and that its `current_end` is accurate. A future EV dispatch or a charging car alone **does not prove cheap household electricity**.
 - Electric space heating. This does not make gas or oil cheaper.
+
+Our project works alongside these two integrations; it does not replace them or connect directly to Ember or Octopus. Thanks to their maintainers.
 
 ## Device controls
 
