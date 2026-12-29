@@ -40,7 +40,17 @@ blueprint:
         Leave blank to read current_end from Household cheap electricity.
         If that signal is a combined helper (e.g. Happy Hours), enter the exact
         entity ID of the household meter's Off Peak Electricity binary sensor.
-        This is only an end-time fallback, never a separate eligibility signal.
+        When provided, it must be on unless an independent confirmed free-session signal is on.
+      default: ""
+      selector:
+        text:
+    confirmed_free:
+      name: Independent confirmed free session (optional)
+      description: >-
+        If using a combined cheap/free signal, enter the binary sensor that
+        independently confirms an active booked free electricity session.
+        Do not select a planned EV dispatch or a future booking. Leave blank
+        unless you have a verified free-session signal.
       default: ""
       selector:
         text:
@@ -110,7 +120,22 @@ blueprint:
 mode: queued
 max: 10
 
+# Template triggers watch the independent confirmations even when the primary
+# combined sensor does not change. No optional blank entity is registered as
+# a state trigger; the periodic reconciliation remains a safety net.
+trigger_variables:
+  raw_input: !input native_offpeak
+  free_input: !input confirmed_free
+
 triggers:
+  - trigger: template
+    value_template: "{{ raw_input != '' and is_state(raw_input, 'on') }}"
+  - trigger: template
+    value_template: "{{ raw_input != '' and not is_state(raw_input, 'on') }}"
+  - trigger: template
+    value_template: "{{ free_input != '' and is_state(free_input, 'on') }}"
+  - trigger: template
+    value_template: "{{ free_input != '' and not is_state(free_input, 'on') }}"
   - trigger: state
     entity_id: !input cheap_signal
   - trigger: state
@@ -142,6 +167,7 @@ actions:
       cheap_signal: !input cheap_signal
       cheap_end: !input cheap_end
       native_offpeak: !input native_offpeak
+      confirmed_free: !input confirmed_free
       allow_unknown_end: !input allow_unknown_end
       enabled: !input enabled
       active: !input active
@@ -181,10 +207,44 @@ actions:
           {% endif %}
         {% endfor %}
         {{ ns.all_away }}
+      # EPH Ember exposes its own weekly programme. Use the last elapsed
+      # period (including yesterday before the first period), rather than
+      # saving the temporary target or assuming that Auto alone restored it.
+      scheduled_target: >-
+        {% set schedule = state_attr(thermostat, 'schedule') %}
+        {% set days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'] %}
+        {% set ns = namespace(target=none, latest=-2880) %}
+        {% if schedule is mapping %}
+          {% set previous = schedule.get(days[(now().weekday()-1) % 7], {}) %}
+          {% set today = schedule.get(days[now().weekday()], {}) %}
+          {% for day, offset in [(previous,-1440),(today,0)] %}
+            {% if day is mapping %}
+              {% for index in range(1,7) %}
+                {% set p = day.get('p' ~ index) %}
+                {% set t = day.get('t' ~ index) %}
+                {% if p is string and p | regex_match('^(?:[01][0-9]|2[0-3]):[0-5][0-9]$') %}
+                  {% set minute = (p[:2] | int) * 60 + (p[3:] | int) + offset %}
+                  {% if minute > ns.latest %}
+                    {% if minute <= now().hour * 60 + now().minute %}
+                      {% set ns.target = (t | float) if is_number(t) and (state_attr(thermostat,'min_temp') | float(999)) <= (t | float) <= (state_attr(thermostat,'max_temp') | float(-999)) else none %}
+                      {% set ns.latest = minute %}
+                    {% endif %}
+                  {% endif %}
+                {% endif %}
+              {% endfor %}
+            {% endif %}
+          {% endfor %}
+        {% endif %}
+        {{ ns.target }}
+      # Combined helpers can stay on when an EV dispatch is withdrawn.
+      # Require the actual household meter or an independently confirmed
+      # active free session, and treat a missing schedule as unsafe to boost.
       allowed: >-
         {{ is_state(enabled, 'on') and is_state(cheap_signal, 'on')
+           and (is_state(meter, 'on') or (confirmed_free | trim != '' and is_state(confirmed_free, 'on')))
            and is_state(thermostat, 'heat')
            and supports_schedule and supports_boost and target_valid and min_valid
+           and is_number(scheduled_target)
            and ((known_end and (remaining | float(0)) > 2
                  and (owned or (remaining | float(0)) >= (states(minimum) | float(720))))
                 or (not known_end and allow_unknown_end
@@ -221,9 +281,64 @@ actions:
               entity_id: !input thermostat
             data:
               preset_mode: !input schedule_preset
-          - wait_template: "{{ state_attr(thermostat, 'preset_mode') == schedule_preset }}"
-            timeout: "00:00:15"
+          # A delayed reply must not clear the ownership marker. The next
+          # trigger will retry, including actual tariff loss or a preset update.
+          - wait_template: >-
+              {{ state_attr(thermostat, 'preset_mode') == schedule_preset
+                 or is_state(thermostat, 'off') }}
+            timeout: "00:00:20"
             continue_on_timeout: false
+          - if:
+              - condition: template
+                value_template: "{{ not is_state(thermostat, 'off') }}"
+            then:
+              # Resolve the current schedule after Auto acknowledges; the
+              # timetable can have advanced since the boost began.
+              - variables:
+                  restored_target: >-
+                    {% set schedule = state_attr(thermostat, 'schedule') %}
+                    {% set days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'] %}
+                    {% set ns = namespace(target=none, latest=-2880) %}
+                    {% if schedule is mapping %}
+                      {% set previous = schedule.get(days[(now().weekday()-1) % 7], {}) %}
+                      {% set today = schedule.get(days[now().weekday()], {}) %}
+                      {% for day, offset in [(previous,-1440),(today,0)] %}
+                        {% if day is mapping %}
+                          {% for index in range(1,7) %}
+                            {% set p = day.get('p' ~ index) %}
+                            {% set t = day.get('t' ~ index) %}
+                            {% if p is string and p | regex_match('^(?:[01][0-9]|2[0-3]):[0-5][0-9]$') %}
+                              {% set minute = (p[:2] | int) * 60 + (p[3:] | int) + offset %}
+                              {% if minute > ns.latest %}
+                                {% if minute <= now().hour * 60 + now().minute %}
+                                  {% set ns.target = (t | float) if is_number(t) and (state_attr(thermostat,'min_temp') | float(999)) <= (t | float) <= (state_attr(thermostat,'max_temp') | float(-999)) else none %}
+                                  {% set ns.latest = minute %}
+                                {% endif %}
+                              {% endif %}
+                            {% endif %}
+                          {% endfor %}
+                        {% endif %}
+                      {% endfor %}
+                    {% endif %}
+                    {{ ns.target }}
+              - condition: template
+                value_template: "{{ is_number(restored_target) and is_state(thermostat,'heat') and state_attr(thermostat,'preset_mode') == schedule_preset }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ ((state_attr(thermostat,'temperature') | float(-999)) - (restored_target | float)) | abs > 0.1 }}"
+                then:
+                  - action: climate.set_temperature
+                    target:
+                      entity_id: !input thermostat
+                    data:
+                      temperature: "{{ restored_target }}"
+              # Only release ownership when Auto AND its target are confirmed.
+              - wait_template: >-
+                  {{ is_state(thermostat,'off') or
+                     (is_state(thermostat,'heat') and state_attr(thermostat,'preset_mode') == schedule_preset
+                      and ((state_attr(thermostat,'temperature') | float(-999)) - (restored_target | float)) | abs <= 0.1) }}
+                timeout: "00:00:20"
+                continue_on_timeout: false
           - action: input_boolean.turn_off
             target:
               entity_id: !input active
@@ -263,11 +378,36 @@ actions:
              not is_state(cheap_signal, 'on') or not is_state(thermostat, 'heat') }}
         timeout: "00:00:15"
         continue_on_timeout: false
+  # The two fresh guards are intentional: a wait may span the cutoff.
+  # Re-read eligibility again before changing the target: a queued run may
+  # have started while cheap but waited for a controller response.
   - condition: template
     value_template: >-
-      {{ is_state(active, 'on') and is_state(enabled, 'on')
-         and is_state(cheap_signal, 'on') and is_state(thermostat, 'heat')
-         and state_attr(thermostat, 'preset_mode') == schedule_preset }}
+      {% set a = as_timestamp(states(cheap_end), default=0) %}
+      {% set b = as_timestamp(state_attr(meter, 'current_end'), default=0)
+         if is_state(meter, 'on') else 0 %}
+      {% set end = [a,b] | max %}
+      {% set ns = namespace(all_away=residents | count > 0) %}
+      {% for person in residents %}
+        {% if states(person) in ['home','unknown','unavailable','none'] %}
+          {% set ns.all_away = false %}
+        {% endif %}
+      {% endfor %}
+      {{ is_state(active, 'on') and is_state(enabled, 'on') and is_state(cheap_signal, 'on')
+         and (is_state(meter,'on') or (confirmed_free | trim != '' and is_state(confirmed_free,'on')))
+         and is_state(thermostat, 'heat')
+         and state_attr(thermostat, 'preset_mode') == schedule_preset
+         and schedule_preset in (state_attr(thermostat, 'preset_modes') or [])
+         and boost_preset in (state_attr(thermostat, 'preset_modes') or [])
+         and is_number(states(target)) and is_number(states(minimum))
+         and 0 <= (states(minimum) | float(-1)) <= 720
+         and 12 <= (target_value | float(0)) <= 24
+         and (state_attr(thermostat, 'min_temp') | float(999)) <= (target_value | float(0))
+         and (target_value | float(0)) <= (state_attr(thermostat, 'max_temp') | float(-999))
+         and ((states(target) | float(-999)) - (target_value | float(0))) | abs <= 0.1
+         and ((end > 0 and end - as_timestamp(now()) > 120) or (end == 0 and allow_unknown_end))
+         and not (is_state(overnight_pause, 'on') and (now().hour >= 22 or now().hour < 3))
+         and not (is_state(skip_away, 'on') and ns.all_away) }}
   - action: climate.set_temperature
     target:
       entity_id: !input thermostat
@@ -294,6 +434,7 @@ actions:
         {% endif %}
       {% endfor %}
       {{ is_state(active, 'on') and is_state(enabled, 'on') and is_state(cheap_signal, 'on')
+         and (is_state(meter,'on') or (confirmed_free | trim != '' and is_state(confirmed_free,'on')))
          and is_state(thermostat, 'heat')
          and state_attr(thermostat, 'preset_mode') == schedule_preset
          and schedule_preset in (state_attr(thermostat, 'preset_modes') or [])

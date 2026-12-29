@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.2.0b1 — Marketplace integration (development candidate)
+
+- Install via Marketplace and configure through a form. Integration-owned switch/number controls and status replace manually created helpers.
+- Starts disabled, validates actual meter selection, separate free confirmation and EPH schedule, retains per-zone ownership durably.
+- Serialized state reconciliation, fresh tariff checks, conservative cutoff, recovery after delayed native Auto/target confirmation.
+- Explicit manual Off, separate zones, reconfigure and unload only after safe restoration; model and real Core mocked-service tests.
+- Original v0.1.2 candidate blueprint kept as an alternative; no existing installation is migrated automatically.
+
+## v0.1.2 — candidate, 29 December 2026
+
+- Recheck actual eligibility immediately before both setpoint and native Boost commands, avoiding a queued renewal racing a tariff end.
+- Require raw household off-peak or independent confirmed free-session when a combined signal is selected.
+- Restore the current EPH weekly schedule target and verify both target and Auto before clearing ownership; retain ownership through delayed acknowledgement.
+- Add import badge, migration/rollback guidance and regression scenarios.
+
+Live observation: advance Auto request at 05:28 timed out; recovery on actual end confirmed normal Auto/target at 05:30:06. Boiler was already idle before cutoff. This proves recovery, not guaranteed advance confirmation.
+
 ## v0.1.1 — 27 December 2026
 
 - Use Ember's native timed Boost instead of a temporary Auto setpoint, which may revert to the programmed temperature.
