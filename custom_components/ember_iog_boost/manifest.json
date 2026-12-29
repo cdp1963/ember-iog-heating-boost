@@ -1,0 +1,17 @@
+{
+  "domain": "ember_iog_boost",
+  "name": "Ember IOG Heating Boost",
+  "categories": [
+    "climate.thermostats_heating"
+  ],
+  "codeowners": [
+    "@cdp1963"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/cdp1963/ember-iog-heating-boost",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/cdp1963/ember-iog-heating-boost/issues",
+  "requirements": [],
+  "version": "0.2.0b1"
+}
