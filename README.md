@@ -4,7 +4,9 @@
 
 **Free, open-source electric heating boost for EPH Ember and Intelligent Octopus Go.**
 
-> **Beta v0.2.0b1 — early tester release.** Select the beta version in Marketplace (include pre-releases if necessary). The installer and catalogue validation are still being verified. Please do not replace a working automation until you can supervise the first test.
+Independent community project. Not affiliated with or endorsed by EPH Controls, Ember or Octopus Energy.
+
+> **Beta v0.2.0b2 — early tester release.** Select the beta version in Marketplace (include pre-releases if necessary). The installer and catalogue validation are still being verified. Please do not replace a working automation until you can supervise the first test.
 
 ## Install in Home Assistant
 

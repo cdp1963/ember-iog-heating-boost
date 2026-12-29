@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.0b2 — Marketplace beta documentation and identity
+
+- Identify and credit both prerequisites: UtzR EPH Controls Ember (MQTT branch) and BottlecapDave Octopus Energy.
+- Original ember-orange octopus mark and prominent independence disclaimer.
+- No heating-control logic changes from v0.2.0b1.
+
 ## v0.2.0b1 — Marketplace integration (development candidate)
 
 - Install via Marketplace and configure through a form. Integration-owned switch/number controls and status replace manually created helpers.
